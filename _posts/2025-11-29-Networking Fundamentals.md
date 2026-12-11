@@ -537,26 +537,3 @@ The best way to learn Nmap is to watch it in a capture.
 Repeat with `-sT` and `-sU` and observe the difference in packets.
 
 ---
-
-## 13. Key Takeaways
-
-- Every scan is a conversation with the target's network stack. Nmap crafts a packet, then infers the state from the reply, or from the absence of one.
-- TCP SYN scans rely on the difference between SYN-ACK (listening) and RST (not listening).
-- UDP scans rely on ICMP Port Unreachable, which many hosts rate-limit, so results are often `open|filtered`.
-- Filtered results mean "no answer I can trust," usually from a firewall that drops packets.
-- Service detection reads banners and sends protocol probes. OS detection compares TCP/IP stack behavior to a fingerprint database.
-
----
-
-## 14. Legal Note
-
-Only scan systems you own or have explicit written permission to test. Unauthorized scanning can be illegal and can trigger incident response.
-
----
-
-## 15. Next in This Series
-
-- Part 2: Packet capture and analysis with Wireshark and tcpdump
-- Part 3: Nmap in depth: options, timing, NSE scripts, and output formats
-- Part 4: Building a simple SYN scanner in Python with raw sockets to see the mechanics
-- Part 5: Firewalls, IDS evasion basics, and how filtered results are produced
