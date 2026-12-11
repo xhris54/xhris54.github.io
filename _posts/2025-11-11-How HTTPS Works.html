@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How HTTPS Works: From the First Packet to the Encrypted Page</title>
+<meta name="description" content="A technical walkthrough of HTTPS: TCP, the TLS 1.3 handshake, key exchange, certificate validation, and encrypted records.">
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f5f7fa;
+    --text: #1d2330;
+    --muted: #5b6475;
+    --line: #d7dde8;
+    --accent: #1f6feb;
+    --accent-soft: #e8f0fe;
+    --green: #1a7f37;
+    --green-soft: #e6f4ea;
+    --amber: #9a6700;
+    --amber-soft: #fff4d6;
+    --code-bg: #f0f3f8;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1419;
+      --surface: #161c24;
+      --text: #e6eaf0;
+      --muted: #9aa4b2;
+      --line: #2b3440;
+      --accent: #6ea8fe;
+      --accent-soft: #1b2a44;
+      --green: #56d364;
+      --green-soft: #13261b;
+      --amber: #e3b341;
+      --amber-soft: #2a2312;
+      --code-bg: #1b222b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1419;
+    --surface: #161c24;
+    --text: #e6eaf0;
+    --muted: #9aa4b2;
+    --line: #2b3440;
+    --accent: #6ea8fe;
+    --accent-soft: #1b2a44;
+    --green: #56d364;
+    --green-soft: #13261b;
+    --amber: #e3b341;
+    --amber-soft: #2a2312;
+    --code-bg: #1b222b;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.7;
+    font-size: 17px;
+  }
+  .wrap {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 4rem;
+  }
+  header.post-head { border-bottom: 1px solid var(--line); padding-bottom: 1.5rem; margin-bottom: 2rem; }
+  .kicker { color: var(--accent); font-size: 0.85rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  h1 { font-size: 2.1rem; line-height: 1.2; margin: 0.5rem 0 0.75rem; }
+  .lede { color: var(--muted); font-size: 1.1rem; margin: 0; }
+  .meta { color: var(--muted); font-size: 0.9rem; margin-top: 1rem; }
+
+  nav.toc {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 2.5rem;
+  }
+  nav.toc h2 { font-size: 0.95rem; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  nav.toc ol { margin: 0; padding-left: 1.2rem; }
+  nav.toc li { margin: 0.2rem 0; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+
+  section { margin-bottom: 3rem; }
+  h2 { font-size: 1.55rem; margin: 0 0 0.75rem; padding-top: 0.5rem; }
+  h3 { font-size: 1.15rem; margin: 1.5rem 0 0.5rem; }
+  p { margin: 0 0 1rem; }
+  ul, ol { margin: 0 0 1rem; padding-left: 1.3rem; }
+  li { margin: 0.35rem 0; }
+  strong { font-weight: 650; }
+  code, .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 1rem;
+    overflow-x: auto;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+  pre code { background: none; padding: 0; }
+
+  .figure {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin: 1.5rem 0;
+  }
+  .figure svg { width: 100%; height: auto; display: block; }
+  .figure figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 0.75rem; text-align: center; }
+
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; fill: var(--text); font-size: 13px; }
+  svg .small { font-size: 11px; fill: var(--muted); }
+  svg .life { stroke: var(--line); stroke-width: 2; stroke-dasharray: 6 6; }
+  svg .actor { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+  svg .box { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+  svg .msg { stroke: var(--text); stroke-width: 1.8; fill: none; }
+  svg .enc { stroke: var(--green); stroke-width: 2.2; fill: none; }
+  svg .enc-text { fill: var(--green); font-weight: 600; }
+  svg .note { fill: var(--amber-soft); stroke: var(--amber); stroke-width: 1.2; }
+  svg .note-text { fill: var(--amber); font-size: 12px; }
+  svg .ok { fill: var(--green-soft); stroke: var(--green); stroke-width: 1.5; }
+  svg .leaf { fill: var(--green-soft); stroke: var(--green); stroke-width: 1.5; }
+  svg .link { stroke: var(--muted); stroke-width: 1.8; fill: none; }
+  svg .mark { fill: var(--text); }
+
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 0.9rem 1.1rem;
+    border-radius: 0 8px 8px 0;
+    margin: 1.25rem 0;
+  }
+  .callout.warn { border-left-color: var(--amber); background: var(--amber-soft); }
+  .callout.ok { border-left-color: var(--green); background: var(--green-soft); }
+  .callout p:last-child { margin-bottom: 0; }
+
+  table { width: 100%; border-collapse: collapse; margin: 1rem 0 1.5rem; font-size: 0.95rem; }
+  th, td { text-align: left; padding: 0.6rem 0.7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; }
+
+  .keys {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin: 1.25rem 0;
+  }
+  .key-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1rem;
+  }
+  .key-card h3 { margin-top: 0; font-size: 1rem; }
+  .key-card p { margin-bottom: 0.4rem; font-size: 0.95rem; }
+  .key-card .tag { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+
+  .steps { list-style: none; counter-reset: step; padding: 0; }
+  .steps li {
+    counter-increment: step;
+    position: relative;
+    padding: 0.2rem 0 0.2rem 2.6rem;
+    margin: 0.9rem 0;
+  }
+  .steps li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0; top: 0.1rem;
+    width: 1.9rem; height: 1.9rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.9rem;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  footer { border-top: 1px solid var(--line); padding-top: 1.25rem; color: var(--muted); font-size: 0.9rem; }
+
+  @media (max-width: 640px) {
+    h1 { font-size: 1.7rem; }
+    .keys { grid-template-columns: 1fr; }
+    body { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="post-head">
+  <div class="kicker">Networking &middot; Cryptography &middot; Web Security</div>
+  <h1>How HTTPS Works: From the First Packet to the Encrypted Page</h1>
+  <p class="lede">A step-by-step technical walkthrough of how a browser and a server set up an encrypted channel, verify each other, and exchange data.</p>
+  <div class="meta">Series: SVM and Cybersecurity Notes, Part 2 &middot; Draft</div>
+</header>
+
+<nav class="toc">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#problem">The problem HTTPS solves</a></li>
+    <li><a href="#layers">Where TLS sits in the stack</a></li>
+    <li><a href="#keys">Which keys exist, and who holds them</a></li>
+    <li><a href="#handshake">The handshake, message by message</a></li>
+    <li><a href="#exchange">Creating the shared secret</a></li>
+    <li><a href="#certs">Certificates and the trust chain</a></li>
+    <li><a href="#validation">What the browser checks</a></li>
+    <li><a href="#records">Encrypted data (records)</a></li>
+    <li><a href="#visible">What an observer can see</a></li>
+    <li><a href="#summary">Summary</a></li>
+  </ol>
+</nav>
+
+<section id="problem">
+  <h2>1. The problem HTTPS solves</h2>
+  <p>HTTP sends requests and responses as plain text. Any device on the path (Wi-Fi access point, ISP, router, proxy) can read or change them. A login form, session cookie, or bank transfer sent over plain HTTP is fully exposed.</p>
+  <p>HTTPS runs the same HTTP messages inside TLS (Transport Layer Security). TLS gives three guarantees:</p>
+  <ul>
+    <li><strong>Confidentiality:</strong> observers cannot read the content.</li>
+    <li><strong>Integrity:</strong> any modification in transit is detected and the connection is dropped.</li>
+    <li><strong>Authentication:</strong> the client verifies that the server is the owner of the domain name it asked for.</li>
+  </ul>
+
+  <div class="figure">
+    <svg viewBox="0 0 760 210" role="img" aria-label="HTTP versus HTTPS on the wire">
+      <text x="20" y="28" font-weight="600">HTTP (port 80): readable on the wire</text>
+      <rect x="20" y="40" width="720" height="48" rx="8" class="box"/>
+      <text x="36" y="70" class="mono" style="font-family:monospace">GET /login  Host: bank.example  Cookie: session=7f3a...  password=hunter2</text>
+
+      <text x="20" y="118" font-weight="600">HTTPS (port 443): same request, inside TLS</text>
+      <rect x="20" y="130" width="720" height="48" rx="8" class="ok"/>
+      <text x="36" y="160" style="font-family:monospace;fill:var(--green)">4f 9a c2 1b 77 e0 3d 8c a1 5e 92 bb 0f 6d 2a 11 ... (ciphertext)</text>
+      <text x="20" y="200" class="small">Only the IP address, port and (usually) the domain name remain visible.</text>
+    </svg>
+    <figcaption>Figure 1. The same request, seen by a passive observer.</figcaption>
+  </div>
+</section>
+
+<section id="layers">
+  <h2>2. Where TLS sits in the stack</h2>
+  <p>HTTPS is not a separate protocol. It is HTTP stacked on top of TLS, which sits on top of TCP, which runs over IP.</p>
+
+  <div class="figure">
+    <svg viewBox="0 0 760 330" role="img" aria-label="HTTPS protocol stack">
+      <rect x="180" y="20" width="400" height="56" rx="8" class="actor"/>
+      <text x="380" y="45" text-anchor="middle" font-weight="600">HTTP</text>
+      <text x="380" y="64" text-anchor="middle" class="small">requests, responses, headers, body</text>
+
+      <rect x="180" y="86" width="400" height="56" rx="8" class="ok"/>
+      <text x="380" y="111" text-anchor="middle" font-weight="600">TLS</text>
+      <text x="380" y="130" text-anchor="middle" class="small">handshake, encryption, integrity, certificates</text>
+
+      <rect x="180" y="152" width="400" height="56" rx="8" class="box"/>
+      <text x="380" y="177" text-anchor="middle" font-weight="600">TCP (port 443)</text>
+      <text x="380" y="196" text-anchor="middle" class="small">reliable, ordered byte stream</text>
+
+      <rect x="180" y="218" width="400" height="56" rx="8" class="box"/>
+      <text x="380" y="243" text-anchor="middle" font-weight="600">IP</text>
+      <text x="380" y="262" text-anchor="middle" class="small">routing between hosts</text>
+
+      <text x="40" y="55" class="small">application</text>
+      <text x="40" y="121" class="small">security</text>
+      <text x="40" y="187" class="small">transport</text>
+      <text x="40" y="253" class="small">network</text>
+    </svg>
+    <figcaption>Figure 2. HTTPS is HTTP wrapped in TLS, over an ordinary TCP connection.</figcaption>
+  </div>
+
+  <p>Because TLS works on the byte stream, it does not need to know anything about HTTP. The same mechanism protects email (SMTPS, IMAPS), VPN-style tunnels, and many APIs.</p>
+</section>
+
+<section id="keys">
+  <h2>3. Which keys exist, and who holds them</h2>
+  <p>Three kinds of key material are involved. Keeping them separate makes the rest of the flow easier to follow.</p>
+
+  <div class="keys">
+    <div class="key-card">
+      <div class="tag">Long-term</div>
+      <h3>Server key pair</h3>
+      <p>The server has a private key (kept secret on the server) and a public key (placed inside its certificate).</p>
+      <p>Used only to prove identity during the handshake. It does not encrypt the bulk data.</p>
+    </div>
+    <div class="key-card">
+      <div class="tag">Trust anchor</div>
+      <h3>CA key pair</h3>
+      <p>A Certificate Authority signs server certificates with its private key. Your OS and browser ship with the CA's public certificate in the trust store.</p>
+    </div>
+    <div class="key-card">
+      <div class="tag">Ephemeral</div>
+      <h3>Key-exchange values</h3>
+      <p>Each side generates a temporary private value and a temporary public value for this one connection only.</p>
+      <p>The public values are sent in the clear. The private values never leave the device.</p>
+    </div>
+    <div class="key-card">
+      <div class="tag">Session</div>
+      <h3>Traffic keys</h3>
+      <p>Derived from the shared secret. Separate keys for each direction. They encrypt all application data and are discarded when the connection ends.</p>
+    </div>
+  </div>
+</section>
+
+<section id="handshake">
+  <h2>4. The handshake, message by message</h2>
+  <p>This is the TLS 1.3 handshake, the current standard. It takes one round trip after the TCP connection is established, which is why HTTPS is fast enough for everyday browsing.</p>
+
+  <div class="figure">
+    <svg viewBox="0 0 760 500" role="img" aria-label="TLS 1.3 handshake sequence diagram">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="mark"/>
+        </marker>
+        <marker id="arrowg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="var(--green)"/>
+        </marker>
+      </defs>
+
+      <rect x="70" y="14" width="120" height="36" rx="8" class="actor"/>
+      <text x="130" y="37" text-anchor="middle" font-weight="600">Client (browser)</text>
+      <rect x="570" y="14" width="120" height="36" rx="8" class="actor"/>
+      <text x="630" y="37" text-anchor="middle" font-weight="600">Server</text>
+
+      <line x1="130" y1="50" x2="130" y2="488" class="life"/>
+      <line x1="630" y1="50" x2="630" y2="488" class="life"/>
+
+      <!-- TCP -->
+      <line x1="130" y1="78" x2="630" y2="78" class="msg" marker-end="url(#arrow)"/>
+      <text x="380" y="70" text-anchor="middle">TCP SYN / SYN-ACK / ACK (port 443)</text>
+
+      <!-- ClientHello -->
+      <line x1="130" y1="122" x2="630" y2="122" class="msg" marker-end="url(#arrow)"/>
+      <text x="380" y="114" text-anchor="middle">ClientHello: versions, cipher suites, key share, SNI</text>
+
+      <!-- ServerHello -->
+      <line x1="630" y1="168" x2="130" y2="168" class="msg" marker-end="url(#arrow)"/>
+      <text x="380" y="160" text-anchor="middle">ServerHello: chosen cipher, server key share</text>
+
+      <!-- Shared secret notes -->
+      <rect x="22" y="186" width="216" height="40" rx="6" class="note"/>
+      <text x="130" y="210" text-anchor="middle" class="note-text">Both compute shared secret</text>
+      <rect x="522" y="186" width="216" height="40" rx="6" class="note"/>
+      <text x="630" y="210" text-anchor="middle" class="note-text">Both compute shared secret</text>
+
+      <!-- Encrypted server flight -->
+      <line x1="630" y1="254" x2="130" y2="254" class="enc" marker-end="url(#arrowg)"/>
+      <text x="380" y="246" text-anchor="middle" class="enc-text">EncryptedExtensions, Certificate,</text>
+      <text x="380" y="268" text-anchor="middle" class="enc-text">CertificateVerify, Finished</text>
+
+      <!-- Client verify -->
+      <rect x="22" y="282" width="216" height="40" rx="6" class="note"/>
+      <text x="130" y="306" text-anchor="middle" class="note-text">Verify chain, name, signature</text>
+
+      <!-- Client Finished -->
+      <line x1="130" y1="352" x2="630" y2="352" class="enc" marker-end="url(#arrowg)"/>
+      <text x="380" y="344" text-anchor="middle" class="enc-text">Finished (client)</text>
+
+      <!-- Data -->
+      <line x1="130" y1="410" x2="630" y2="410" class="enc" marker-end="url(#arrowg)"/>
+      <text x="380" y="402" text-anchor="middle" class="enc-text">Encrypted HTTP request</text>
+      <line x1="630" y1="450" x2="130" y2="450" class="enc" marker-end="url(#arrowg)"/>
+      <text x="380" y="442" text-anchor="middle" class="enc-text">Encrypted HTTP response</text>
+
+      <!-- Phase labels -->
+      <text x="14" y="88" class="small" transform="rotate(-90 14 88)" text-anchor="middle">TCP</text>
+    </svg>
+    <figcaption>Figure 3. TLS 1.3 handshake. Green arrows are encrypted with handshake or traffic keys. Plaintext messages are ClientHello and ServerHello only.</figcaption>
+  </div>
+
+  <h3>Step by step</h3>
+  <ol class="steps">
+    <li><strong>TCP connection.</strong> The browser opens a TCP connection to port 443 using the normal three-way handshake from the networking part of this series.</li>
+    <li><strong>ClientHello.</strong> The browser lists what it supports: TLS versions, cipher suites (such as <code>TLS_AES_128_GCM_SHA256</code>), and a key share containing its temporary public key for the key exchange. It also sends the hostname in the SNI field so the server knows which certificate to return.</li>
+    <li><strong>ServerHello.</strong> The server picks a cipher suite and returns its own temporary public key. From this point, both sides have enough information to derive keys.</li>
+    <li><strong>Encrypted server flight.</strong> The server sends its certificate chain and a <em>CertificateVerify</em> message. CertificateVerify is a signature over the handshake transcript made with the certificate's private key. It proves the server controls that key right now, not just that it has a copy of the public certificate.</li>
+    <li><strong>Client verification.</strong> The browser validates the certificate (Section 6) and the signature.</li>
+    <li><strong>Client Finished.</strong> The browser sends a MAC over the handshake transcript. This proves that both sides saw the same messages, so nobody downgraded or altered the handshake.</li>
+    <li><strong>Application data.</strong> The normal HTTP request and response flow over the encrypted channel.</li>
+  </ol>
+
+  <div class="callout">
+    <p><strong>Why it takes only one round trip.</strong> TLS 1.3 sends the key shares in the first flight, so the server can compute the shared secret immediately and start encrypting its reply. TLS 1.2 needed two round trips. The first flight is still plain text, which is why the hostname (SNI) is visible.</p>
+  </div>
+</section>
+
+<section id="exchange">
+  <h2>5. Creating the shared secret</h2>
+  <p>The browser and the server need the same secret number, but they must never send it. This is done with Diffie-Hellman key agreement, in modern TLS using elliptic curves (ECDHE). The math is less important than the structure: each side keeps a private value and publishes a related public value.</p>
+
+  <div class="figure">
+    <svg viewBox="0 0 760 260" role="img" aria-label="Diffie-Hellman key agreement">
+      <rect x="20" y="30" width="300" height="200" rx="10" class="box"/>
+      <text x="170" y="56" text-anchor="middle" font-weight="600">Client</text>
+      <text x="40" y="92">Private value: a (secret, stays here)</text>
+      <text x="40" y="120">Computes public value: A = g^a</text>
+      <text x="40" y="160">Receives B from server</text>
+      <text x="40" y="196" font-weight="600">Computes: K = B^a</text>
+
+      <rect x="440" y="30" width="300" height="200" rx="10" class="box"/>
+      <text x="590" y="56" text-anchor="middle" font-weight="600">Server</text>
+      <text x="460" y="92">Private value: b (secret, stays here)</text>
+      <text x="460" y="120">Computes public value: B = g^b</text>
+      <text x="460" y="160">Receives A from client</text>
+      <text x="460" y="196" font-weight="600">Computes: K = A^b</text>
+
+      <line x1="320" y1="112" x2="440" y2="112" class="msg" marker-end="url(#arrow)"/>
+      <text x="380" y="104" text-anchor="middle" class="small">A (public)</text>
+      <line x1="440" y1="158" x2="320" y2="158" class="msg" marker-end="url(#arrow)"/>
+      <text x="380" y="150" text-anchor="middle" class="small">B (public)</text>
+
+      <text x="380" y="244" text-anchor="middle" class="enc-text">Both get the same K, and K is never transmitted</text>
+    </svg>
+    <figcaption>Figure 4. Both sides end with the same secret. An observer sees only the public values A and B.</figcaption>
+  </div>
+
+  <p>Because the private values <code>a</code> and <code>b</code> are generated fresh for each connection and then discarded, the resulting secret is <strong>ephemeral</strong>. This property is called <strong>forward secrecy</strong>: even if the server's long-term certificate key is stolen later, recorded past sessions cannot be decrypted with it.</p>
+  <p>Key derivation: the shared secret is passed through a key-derivation function (HKDF) to produce the actual encryption keys and initialization values, with separate keys for each direction.</p>
+</section>
+
+<section id="certs">
+  <h2>6. Certificates and the trust chain</h2>
+  <p>Key exchange alone gives you a secret shared with <em>someone</em>. It does not tell you who. The certificate connects the server's public key to its domain name, and a Certificate Authority vouches for that connection by signing it.</p>
+
+  <div class="figure">
+    <svg viewBox="0 0 760 150" role="img" aria-label="Certificate chain from root to leaf">
+      <defs>
+        <marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" class="mark"/>
+        </marker>
+      </defs>
+      <rect x="10" y="30" width="220" height="90" rx="10" class="ok"/>
+      <text x="120" y="58" text-anchor="middle" font-weight="600">Root CA</text>
+      <text x="120" y="80" text-anchor="middle" class="small">pre-installed in trust store</text>
+      <text x="120" y="100" text-anchor="middle" class="small">self-signed, kept offline</text>
+
+      <rect x="270" y="30" width="220" height="90" rx="10" class="box"/>
+      <text x="380" y="58" text-anchor="middle" font-weight="600">Intermediate CA</text>
+      <text x="380" y="80" text-anchor="middle" class="small">signed by Root CA</text>
+      <text x="380" y="100" text-anchor="middle" class="small">online, issues certificates</text>
+
+      <rect x="530" y="30" width="220" height="90" rx="10" class="leaf"/>
+      <text x="640" y="58" text-anchor="middle" font-weight="600">Server certificate</text>
+      <text x="640" y="80" text-anchor="middle" class="small">signed by Intermediate</text>
+      <text x="640" y="100" text-anchor="middle" class="small">example.com + public key</text>
+
+      <line x1="232" y1="75" x2="266" y2="75" class="msg" marker-end="url(#arrow2)"/>
+      <line x1="492" y1="75" x2="526" y2="75" class="msg" marker-end="url(#arrow2)"/>
+    </svg>
+    <figcaption>Figure 5. Each certificate is signed by the one above it. The browser only needs to trust the root.</figcaption>
+  </div>
+
+  <h3>What a server certificate contains</h3>
+  <table>
+    <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Subject Alternative Name (SAN)</td><td>The domain names the certificate is valid for, for example <code>example.com</code> and <code>*.example.com</code>. This is what the browser checks.</td></tr>
+      <tr><td>Public key</td><td>The server's public key that the CertificateVerify signature must match.</td></tr>
+      <tr><td>Validity period</td><td>Not-before and not-after dates. Outside this window the certificate is rejected.</td></tr>
+      <tr><td>Issuer</td><td>The CA that signed it. Used to walk up the chain.</td></tr>
+      <tr><td>Signature</td><td>The CA's signature over all the fields above.</td></tr>
+      <tr><td>Basic Constraints</td><td>Marks whether the certificate may sign other certificates. Leaf certificates must not.</td></tr>
+    </tbody>
+  </table>
+
+  <p>Trust works like this: your operating system or browser contains a list of root CA certificates. If a chain of signatures leads from the server's certificate to one of those roots, the certificate is accepted.</p>
+</section>
+
+<section id="validation">
+  <h2>7. What the browser checks</h2>
+  <p>When the certificate arrives, the browser runs these checks. If any one fails, the handshake stops and the user sees a warning.</p>
+  <ol class="steps">
+    <li><strong>Build the chain.</strong> Starting at the leaf, find each issuer until a trusted root is reached.</li>
+    <li><strong>Verify every signature</strong> in the chain using the issuer's public key.</li>
+    <li><strong>Check dates.</strong> The current time must be inside the validity period of each certificate.</li>
+    <li><strong>Check the name.</strong> The hostname the user typed must match a SAN entry.</li>
+    <li><strong>Check constraints and usage.</strong> Intermediates must be allowed to sign, and the leaf must be marked for TLS server use.</li>
+    <li><strong>Check revocation.</strong> The certificate must not have been revoked (via OCSP or a CRL, often shortcut by OCSP stapling).</li>
+    <li><strong>Check Certificate Transparency.</strong> Modern browsers require proof that the certificate was published in public CT logs, which makes mis-issued certificates visible.</li>
+    <li><strong>Verify CertificateVerify.</strong> The server must sign the handshake transcript with the private key matching the leaf's public key.</li>
+  </ol>
+
+  <div class="callout ok">
+    <p>Checks 1 through 4 answer the question "is this certificate legitimate for this name?" Check 8 answers "is the server that sent it the real owner of the key right now?" Both are needed. A copied certificate passes checks 1 through 7 but fails check 8.</p>
+  </div>
+</section>
+
+<section id="records">
+  <h2>8. Encrypted data (records)</h2>
+  <p>After the handshake, every piece of data is sent as a TLS record. A record is a small envelope with a header, an encrypted payload, and an authentication tag.</p>
+
+  <div class="figure">
+    <svg viewBox="0 0 760 120" role="img" aria-label="TLS record layout">
+      <rect x="20" y="30" width="120" height="50" rx="6" class="box"/>
+      <text x="80" y="52" text-anchor="middle" font-weight="600">Record header</text>
+      <text x="80" y="70" text-anchor="middle" class="small">type, version, length</text>
+
+      <rect x="150" y="30" width="460" height="50" rx="6" class="ok"/>
+      <text x="380" y="52" text-anchor="middle" font-weight="600">Encrypted payload</text>
+      <text x="380" y="70" text-anchor="middle" class="small">HTTP bytes, encrypted with the traffic key</text>
+
+      <rect x="620" y="30" width="120" height="50" rx="6" class="note"/>
+      <text x="680" y="52" text-anchor="middle" font-weight="600">Auth tag</text>
+      <text x="680" y="70" text-anchor="middle" class="small">detects any change</text>
+    </svg>
+    <figcaption>Figure 6. One TLS record. The sequence number is folded into the nonce, so reordering or replaying records fails the tag check.</figcaption>
+  </div>
+
+  <h3>What happens to one HTTP request</h3>
+  <ol class="steps">
+    <li>The browser builds the plain HTTP request: <code>GET /login HTTP/1.1</code> with headers and cookies.</li>
+    <li>TLS splits it into records and encrypts each one with the client's traffic key.</li>
+    <li>Each record gets an authentication tag computed over the ciphertext and a per-record counter.</li>
+    <li>The server decrypts each record and verifies its tag. A single flipped bit causes rejection.</li>
+    <li>The server builds its response, encrypts it with the server's traffic key, and sends it back the same way.</li>
+  </ol>
+
+  <p>The cipher suites used for records are AEAD ciphers, such as AES-GCM or ChaCha20-Poly1305. AEAD means encryption and integrity are provided together by one operation.</p>
+</section>
+
+<section id="visible">
+  <h2>9. What an observer can see</h2>
+  <p>HTTPS hides content, not the existence of the connection. The table below shows what a passive observer on the network path can and cannot learn.</p>
+
+  <table>
+    <thead><tr><th>Visible</th><th>Hidden</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Client and server IP addresses and ports</td>
+        <td>URL path and query string</td>
+      </tr>
+      <tr>
+        <td>Domain name (SNI), unless Encrypted Client Hello is used</td>
+        <td>HTTP method, headers, cookies</td>
+      </tr>
+      <tr>
+        <td>TLS version and cipher suite</td>
+        <td>Request and response bodies</td>
+      </tr>
+      <tr>
+        <td>Timing, approximate size and direction of data</td>
+        <td>Login credentials and page content</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout warn">
+    <p><strong>Note.</strong> Hiding the URL path is not the same as hiding what the page is. Traffic analysis based on sizes and timing can sometimes infer which page was loaded, which is why researchers keep working on it.</p>
+  </div>
+</section>
+
+<section id="summary">
+  <h2>10. Summary</h2>
+  <p>HTTPS is HTTP inside TLS. The flow has three phases.</p>
+  <ol class="steps">
+    <li><strong>Meet.</strong> TCP connects. The browser and server exchange hello messages with their temporary public key shares and the hostname.</li>
+    <li><strong>Agree and authenticate.</strong> Both sides compute the same secret from the key shares. The server proves it holds the private key for its certificate, and the browser checks that certificate against its trust store.</li>
+    <li><strong>Communicate.</strong> Traffic keys derived from the shared secret encrypt every record. Nothing in the content is readable to anyone in between.</li>
+  </ol>
+
+  <div class="callout">
+    <p>The security rests on three things working together: the math that makes the shared secret hard to compute from public values, the certificate chain that ties the server's key to its name, and the trust store that decides which authorities are accepted.</p>
+  </div>
+</section>
+
+<footer>
+  <p>Part 2 of the SVM and Cybersecurity notes. Previous: TCP, UDP, and packet flow. Next: Nmap in depth.</p>
+</footer>
+
+</div>
+</body>
+</html>

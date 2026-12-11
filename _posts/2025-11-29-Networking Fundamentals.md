@@ -1,15 +1,17 @@
 ---
-title:  Networking Fundamentals for Scanning: TCP, UDP, and How Nmap Works
+title:  Networking Fundamentals for Scanning
 ---
 
 
 
 
 <div align="center">
-  <img src="https://i.pinimg.com/originals/f9/57/6f/f9576fca9fc8ef79976a1d6327bbe9ae.gif" alt="Pixel Night Street" width="110%" height="100%" style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);" />
+  <img src="https://media0.giphy.com/media/v1.Y2lkPTc5MGI3NjExeHl4M3Z6cjMwOGJ0bmFjbnIyNWk2NHlobG95MDB4dmcxeDBkb3p1OSZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/CW16nFVXLSQxSMUEMd/giphy.gif" alt="Pixel Night Street" width="110%" height="100%" style="border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.3);" />
 </div>
  
 --- 
+
+
 
 ## 1. Introduction
 
