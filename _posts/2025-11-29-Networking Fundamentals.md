@@ -1,8 +1,5 @@
-# Networking Fundamentals for Scanning: TCP, UDP, and How Nmap Works
-
-> Series: SVM and Cybersecurity Notes, Part 1
-> Status: Draft
-
+---
+title: Networking Fundamentals for Scanning: TCP, UDP, and How Nmap Works
 ---
 
 ## 1. Introduction
